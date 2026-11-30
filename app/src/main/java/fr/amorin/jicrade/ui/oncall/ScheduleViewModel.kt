@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.amorin.jicrade.data.auth.SessionHolder
+import fr.amorin.jicrade.data.local.OnCallPeriodEntity
 import fr.amorin.jicrade.data.remote.toUserMessage
 import fr.amorin.jicrade.data.repo.OnCallRepository
 import fr.amorin.jicrade.ui.theme.personColors
@@ -30,8 +31,24 @@ data class ScheduleState(
     val colors: Map<String, Int> = emptyMap(),
     val names: Map<String, String> = emptyMap(),
     val accountId: String = "",
+    val schedulePeriods: List<OnCallPeriodEntity> = emptyList(),
+    val notice: Notice? = null,
     val error: String? = null,
-)
+) {
+    val people: OverridePeople
+        get() = overridePeople(
+            accountId,
+            (schedulePeriods + weeks.values.flatten().map { it.period }).flatMap { it.responderIds },
+            names.keys,
+        )
+
+    val rotations: List<Rotation>
+        get() = scheduleRotations(schedulePeriods + weeks.values.flatten().map { it.period })
+
+    fun busy(start: Long, end: Long): Set<String> = busyDuring(schedulePeriods + weeks.values.flatten().map { it.period }, start, end)
+}
+
+data class Notice(val text: String, val undo: (() -> Unit)? = null)
 
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
@@ -50,6 +67,7 @@ class ScheduleViewModel @Inject constructor(
             names = snap.names,
             accountId = session?.accountId.orEmpty(),
             colors = extendColors(t.colors, s?.periods.orEmpty().flatMap { it.responderIds }, personColors.size),
+            schedulePeriods = s?.periods.orEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleState())
 
@@ -64,6 +82,47 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun clearError() = transient.update { it.copy(error = null) }
+
+    fun clearNotice() = transient.update { it.copy(notice = null) }
+
+    fun takeShift(period: OnCallPeriodEntity) {
+        val me = state.value.accountId
+        perform {
+            val alias = onCall.createOverride(scheduleId, me, period.start, period.end, listOfNotNull(period.rotationId))
+            notify("You're on call ${formatRange(period.start, period.end)}", alias?.let { a -> { removeQuietly(a) } })
+        }
+    }
+
+    fun save(draft: OverrideDraft) {
+        val who = draft.who
+        if (who == Who.Unset) return
+        val responder = (who as? Who.User)?.id
+        perform {
+            val alias = draft.alias
+            if (alias == null) onCall.createOverride(scheduleId, responder, draft.start, draft.end, draft.rotationIds)
+            else onCall.updateOverride(scheduleId, alias, responder, draft.start, draft.end, draft.rotationIds)
+            notify("Override saved")
+        }
+    }
+
+    private fun removeQuietly(alias: String) = perform {
+        onCall.deleteOverride(scheduleId, alias)
+        notify("Override removed")
+    }
+
+    private fun notify(text: String, undo: (() -> Unit)? = null) = transient.update { it.copy(notice = Notice(text, undo)) }
+
+    private fun perform(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                transient.value.weeks.keys.forEach(::load)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                transient.update { it.copy(error = e.toUserMessage()) }
+            }
+        }
+    }
 
     private fun load(week: LocalDate) {
         transient.update { it.copy(loading = it.loading + week) }

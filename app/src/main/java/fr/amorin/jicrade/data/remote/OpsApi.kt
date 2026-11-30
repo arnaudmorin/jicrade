@@ -9,13 +9,17 @@ import fr.amorin.jicrade.data.remote.dto.NoteDto
 import fr.amorin.jicrade.data.remote.dto.NoteRequest
 import fr.amorin.jicrade.data.remote.dto.NotesPageDto
 import fr.amorin.jicrade.data.remote.dto.OnCallUsersDto
+import fr.amorin.jicrade.data.remote.dto.OverrideDto
+import fr.amorin.jicrade.data.remote.dto.OverrideRequest
 import fr.amorin.jicrade.data.remote.dto.SnoozeRequest
 import fr.amorin.jicrade.data.remote.dto.SuccessDto
 import fr.amorin.jicrade.data.remote.dto.TimelineDto
 import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -96,4 +100,26 @@ interface OpsApi {
         @Query("intervalUnit") intervalUnit: String = "weeks",
         @Query("date") date: String? = null,
     ): TimelineDto
+
+    @GET("jsm/ops/api/{cloudId}/v1/schedules/{scheduleId}/overrides")
+    suspend fun overrides(
+        @Path("cloudId") cloudId: String,
+        @Path("scheduleId") scheduleId: String,
+        @Query("size") size: Int = 100,
+        @Query("offset") offset: Int = 0,
+    ): JsonElement
+
+    @POST("jsm/ops/api/{cloudId}/v1/schedules/{scheduleId}/overrides")
+    suspend fun createOverride(@Path("cloudId") cloudId: String, @Path("scheduleId") scheduleId: String, @Body body: OverrideRequest): OverrideDto
+
+    @PUT("jsm/ops/api/{cloudId}/v1/schedules/{scheduleId}/overrides/{alias}")
+    suspend fun updateOverride(
+        @Path("cloudId") cloudId: String,
+        @Path("scheduleId") scheduleId: String,
+        @Path("alias") alias: String,
+        @Body body: OverrideRequest,
+    ): Unit
+
+    @DELETE("jsm/ops/api/{cloudId}/v1/schedules/{scheduleId}/overrides/{alias}")
+    suspend fun deleteOverride(@Path("cloudId") cloudId: String, @Path("scheduleId") scheduleId: String, @Path("alias") alias: String): Unit
 }

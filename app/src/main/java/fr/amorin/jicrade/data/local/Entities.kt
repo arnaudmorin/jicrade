@@ -63,6 +63,7 @@ data class OnCallPeriodEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val scheduleId: String,
     val rotationName: String,
+    val rotationId: String? = null,
     val start: Long,
     val end: Long,
     val type: String,

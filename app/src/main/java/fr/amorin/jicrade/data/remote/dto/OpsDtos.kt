@@ -128,6 +128,26 @@ data class TimelineDto(
 )
 
 @Serializable
+data class OverrideResponderDto(val type: String? = null, val id: String? = null)
+
+@Serializable
+data class OverrideDto(
+    val alias: String? = null,
+    val responder: OverrideResponderDto? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val rotationIds: List<String>? = null,
+)
+
+@Serializable
+data class OverrideRequest(
+    val responder: OverrideResponderDto,
+    val startDate: String,
+    val endDate: String,
+    val rotationIds: List<String>? = null,
+)
+
+@Serializable
 data class ApiErrorDto(val title: String? = null, val code: String? = null)
 
 @Serializable

@@ -38,6 +38,9 @@ ui           Compose screens per feature with Hilt ViewModels; AppNav holds bott
   deviation is found.
 - Alert list filter uses Opsgenie search syntax by team **name**: `teams: "Name" AND status: open`.
 - Ack/close/snooze are async 202s; repositories apply an optimistic local update then refetch.
+- Overrides (`schedules/{id}/overrides`) target the tapped shift's rotation; omitting
+  `rotationIds` means all rotations. The timeline already returns overrides as `override`
+  periods, so after a change the app refetches.
 - User ids are Atlassian account ids; names come from Jira `/rest/api/3/user/bulk`.
 - No push for third-party apps: polling only. `NewAlertNotifier` takes a `SyncResult` so a push
   relay can be added later without touching notification code.

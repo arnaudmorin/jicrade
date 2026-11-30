@@ -25,8 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,7 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +77,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.amorin.jicrade.data.local.OnCallPeriodEntity
 import fr.amorin.jicrade.ui.theme.personColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -82,6 +91,13 @@ private val dayName: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE")
 private val rangeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 private val rangeYearFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
+@Immutable
+private class SlotActions(
+    val onTake: (OnCallPeriodEntity) -> Unit,
+    val onOverride: (OnCallPeriodEntity) -> Unit,
+    val onManage: () -> Unit,
+)
+
 private data class SlotKey(val week: LocalDate, val day: Int, val index: Int)
 
 @Immutable
@@ -92,7 +108,7 @@ private class People(val colors: Map<String, Int>, val names: Map<String, String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleScreen(onBack: () -> Unit, vm: ScheduleViewModel = hiltViewModel()) {
+fun ScheduleScreen(onBack: () -> Unit, onOpenOverrides: () -> Unit, vm: ScheduleViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = CENTER)
@@ -106,7 +122,31 @@ fun ScheduleScreen(onBack: () -> Unit, vm: ScheduleViewModel = hiltViewModel()) 
     val nowMin = remember(state.zone) { minuteOfDay(System.currentTimeMillis(), state.zone) }
     val weeks = state.weeks
     val loading = state.loading
+    var editor by remember { mutableStateOf<OverrideDraft?>(null) }
+    val actions = remember(people) {
+        SlotActions(
+            onTake = { selected = null; vm.takeShift(it) },
+            onOverride = { p ->
+                selected = null
+                editor = OverrideDraft(
+                    who = Who.Unset,
+                    start = p.start,
+                    end = p.end,
+                    replacing = "${p.responderIds.joinToString { people.name(it) }} · ${formatRange(p.start, p.end)}",
+                    shift = p,
+                    rotationIds = listOfNotNull(p.rotationId),
+                )
+            },
+            onManage = { selected = null; onOpenOverrides() },
+        )
+    }
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        vm.clearNotice()
+        val result = snackbar.showSnackbar(notice.text, actionLabel = notice.undo?.let { "Undo" }, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
+    }
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) selected = null }
 
     Scaffold(
@@ -123,6 +163,25 @@ fun ScheduleScreen(onBack: () -> Unit, vm: ScheduleViewModel = hiltViewModel()) 
                     TextButton(onClick = { scope.launch { listState.animateScrollToItem(CENTER) } }) { Text("Today") }
                 },
             )
+        },
+        floatingActionButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenOverrides,
+                    icon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
+                    text = { Text("Overrides") },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                )
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        val start = nextFullHour()
+                        editor = OverrideDraft(who = Who.Unset, start = start, end = start + 8 * 3_600_000L)
+                    },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("New override") },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -148,11 +207,24 @@ fun ScheduleScreen(onBack: () -> Unit, vm: ScheduleViewModel = hiltViewModel()) 
                             people = people,
                             selected = selected?.takeIf { it.week == week },
                             onSelect = onSelect,
+                            actions = actions,
                         )
                     }
                 }
             }
         }
+    }
+
+    editor?.let { draft ->
+        OverrideEditorDialog(
+            initial = draft,
+            look = PeopleLook(state.accountId, state.names, people::color),
+            people = state.people,
+            rotations = state.rotations,
+            busy = state::busy,
+            onSave = { vm.save(it); editor = null },
+            onDismiss = { editor = null },
+        )
     }
 }
 
@@ -186,6 +258,7 @@ private fun WeekCard(
     people: People,
     selected: SlotKey?,
     onSelect: (SlotKey) -> Unit,
+    actions: SlotActions,
 ) {
     val byDay = remember(blocks) { blocks.orEmpty().groupBy { it.day } }
     Card(Modifier.fillMaxWidth()) {
@@ -223,6 +296,7 @@ private fun WeekCard(
                         nowMin = if (isToday) nowMin else null,
                         selected = selected,
                         onSelect = onSelect,
+                        actions = actions,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -267,6 +341,7 @@ private fun DayTrack(
     nowMin: Int?,
     selected: SlotKey?,
     onSelect: (SlotKey) -> Unit,
+    actions: SlotActions,
     modifier: Modifier,
 ) {
     Box(modifier.height(trackHeight).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -277,6 +352,7 @@ private fun DayTrack(
                 b, people,
                 isSelected = selected == key,
                 onClick = { onSelect(key) },
+                actions = actions,
                 modifier = Modifier.offset(y = laneHeight * b.lane).span(b.startMin, b.endMin).height(laneHeight),
             )
         }
@@ -287,13 +363,14 @@ private fun DayTrack(
 }
 
 @Composable
-private fun Slot(b: ShiftBlock, people: People, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun Slot(b: ShiftBlock, people: People, isSelected: Boolean, onClick: () -> Unit, actions: SlotActions, modifier: Modifier) {
     val ids = b.period.responderIds
     val mine = people.accountId in ids
     val color = people.color(ids.first())
     Box(
         modifier
             .background(color)
+            .then(if (b.period.type == "override") Modifier.drawBehind { stripes() } else Modifier)
             .then(if (isSelected) Modifier.background(Color.White.copy(alpha = 0.2f)) else Modifier)
             .then(if (mine) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)) else Modifier)
             .clickable(onClick = onClick),
@@ -309,12 +386,12 @@ private fun Slot(b: ShiftBlock, people: People, isSelected: Boolean, onClick: ()
             softWrap = false,
             overflow = TextOverflow.Clip,
         )
-        if (isSelected) SlotPopup(b, people, onDismiss = onClick)
+        if (isSelected) SlotPopup(b, people, actions, onDismiss = onClick)
     }
 }
 
 @Composable
-private fun SlotPopup(b: ShiftBlock, people: People, onDismiss: () -> Unit) {
+private fun SlotPopup(b: ShiftBlock, people: People, actions: SlotActions, onDismiss: () -> Unit) {
     val density = LocalDensity.current
     val provider = remember(density) { with(density) { BelowOrAbove(gap = 6.dp.roundToPx(), margin = 8.dp.roundToPx()) } }
     Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
@@ -336,8 +413,26 @@ private fun SlotPopup(b: ShiftBlock, people: People, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
                 )
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val linkColor = MaterialTheme.colorScheme.inversePrimary
+                    if (b.period.type == "override") {
+                        TextButton(onClick = actions.onManage) { Text("Manage", color = linkColor) }
+                    } else if (people.accountId !in b.period.responderIds) {
+                        TextButton(onClick = { actions.onTake(b.period) }) { Text("I'll take it", color = linkColor) }
+                    }
+                    TextButton(onClick = { actions.onOverride(b.period) }) { Text("Override…", color = linkColor) }
+                }
             }
         }
+    }
+}
+
+private fun DrawScope.stripes() {
+    val step = 8.dp.toPx()
+    var x = -size.height
+    while (x < size.width) {
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3.dp.toPx())
+        x += step
     }
 }
 

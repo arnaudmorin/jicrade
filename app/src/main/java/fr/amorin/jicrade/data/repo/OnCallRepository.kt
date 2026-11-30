@@ -8,6 +8,9 @@ import fr.amorin.jicrade.data.local.ScheduleEntity
 import fr.amorin.jicrade.data.local.SettingsStore
 import fr.amorin.jicrade.data.remote.OpsApi
 import fr.amorin.jicrade.data.remote.api
+import fr.amorin.jicrade.data.remote.decodeOverrides
+import fr.amorin.jicrade.data.remote.dto.OverrideRequest
+import fr.amorin.jicrade.data.remote.dto.OverrideResponderDto
 import fr.amorin.jicrade.data.remote.dto.ScheduleDto
 import fr.amorin.jicrade.data.remote.dto.TimelineDto
 import kotlinx.coroutines.async
@@ -20,6 +23,14 @@ import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class ScheduleOverride(
+    val alias: String,
+    val responderId: String?,
+    val start: Long,
+    val end: Long,
+    val rotationIds: List<String> = emptyList(),
+)
 
 data class ScheduleOnCall(
     val schedule: ScheduleEntity,
@@ -121,6 +132,52 @@ class OnCallRepository @Inject constructor(
         return periods
     }
 
+    suspend fun overrides(scheduleId: String): List<ScheduleOverride> {
+        val out = mutableListOf<ScheduleOverride>()
+        while (true) {
+            val page = api(json, "overrides") { json.decodeOverrides(opsApi.overrides(cloudId, scheduleId, offset = out.size)) }
+            out += page.mapNotNull { o ->
+                ScheduleOverride(
+                    alias = o.alias ?: return@mapNotNull null,
+                    responderId = o.responder?.takeIf { it.type == "user" }?.id,
+                    start = parseInstant(o.startDate) ?: return@mapNotNull null,
+                    end = parseInstant(o.endDate) ?: return@mapNotNull null,
+                    rotationIds = o.rotationIds.orEmpty(),
+                )
+            }
+            if (page.size < 100) break
+        }
+        users.ensure(out.mapNotNull { it.responderId })
+        return out.sortedBy { it.start }
+    }
+
+    suspend fun createOverride(scheduleId: String, responderId: String?, start: Long, end: Long, rotationIds: List<String>): String? {
+        val created = api(json, "override") { opsApi.createOverride(cloudId, scheduleId, overrideRequest(responderId, start, end, rotationIds)) }
+        refreshQuietly()
+        return created.alias
+    }
+
+    suspend fun updateOverride(scheduleId: String, alias: String, responderId: String?, start: Long, end: Long, rotationIds: List<String>) {
+        api(json, "override") { opsApi.updateOverride(cloudId, scheduleId, alias, overrideRequest(responderId, start, end, rotationIds)) }
+        refreshQuietly()
+    }
+
+    suspend fun deleteOverride(scheduleId: String, alias: String) {
+        api(json, "override") { opsApi.deleteOverride(cloudId, scheduleId, alias) }
+        refreshQuietly()
+    }
+
+    private fun overrideRequest(responderId: String?, start: Long, end: Long, rotationIds: List<String>) = OverrideRequest(
+        responder = if (responderId == null) OverrideResponderDto("noone") else OverrideResponderDto("user", responderId),
+        startDate = formatIso(start),
+        endDate = formatIso(end),
+        rotationIds = rotationIds.ifEmpty { null },
+    )
+
+    private suspend fun refreshQuietly() {
+        runCatching { refresh() }
+    }
+
     suspend fun myShifts(now: Long = System.currentTimeMillis()): List<OnCallPeriodEntity> {
         refresh()
         return cachedShifts(now)
@@ -150,6 +207,7 @@ class OnCallRepository @Inject constructor(
                 OnCallPeriodEntity(
                     scheduleId = scheduleId,
                     rotationName = rotation.name ?: "",
+                    rotationId = rotation.id,
                     start = start,
                     end = end,
                     type = p.type ?: "base",

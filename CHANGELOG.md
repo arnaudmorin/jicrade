@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- On-call overrides. Tap a shift in a schedule to take it yourself in one tap (with Undo) or to
+  pick someone else, and create overrides for any time range. Overrides show as striped shifts,
+  and a new Overrides screen lists current and upcoming ones to edit or remove.
+- Overrides only replace the rotation of the shift you tapped; schedules with several rotations
+  get a Rotation field to choose one or all.
+
 ## [0.9.0] - 2026-11-27
 
 ### Changed
