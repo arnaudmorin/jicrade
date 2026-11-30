@@ -134,8 +134,10 @@ class OnCallRepository @Inject constructor(
 
     suspend fun overrides(scheduleId: String): List<ScheduleOverride> {
         val out = mutableListOf<ScheduleOverride>()
+        var offset = 0
         while (true) {
-            val page = api(json, "overrides") { json.decodeOverrides(opsApi.overrides(cloudId, scheduleId, offset = out.size)) }
+            val page = api(json, "overrides") { json.decodeOverrides(opsApi.overrides(cloudId, scheduleId, offset = offset)) }
+            offset += page.size
             out += page.mapNotNull { o ->
                 ScheduleOverride(
                     alias = o.alias ?: return@mapNotNull null,
@@ -145,7 +147,7 @@ class OnCallRepository @Inject constructor(
                     rotationIds = o.rotationIds.orEmpty(),
                 )
             }
-            if (page.size < 100) break
+            if (page.size < 50) break
         }
         users.ensure(out.mapNotNull { it.responderId })
         return out.sortedBy { it.start }

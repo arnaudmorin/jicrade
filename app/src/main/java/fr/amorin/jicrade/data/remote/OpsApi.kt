@@ -105,7 +105,7 @@ interface OpsApi {
     suspend fun overrides(
         @Path("cloudId") cloudId: String,
         @Path("scheduleId") scheduleId: String,
-        @Query("size") size: Int = 100,
+        @Query("size") size: Int = 50,
         @Query("offset") offset: Int = 0,
     ): JsonElement
 
