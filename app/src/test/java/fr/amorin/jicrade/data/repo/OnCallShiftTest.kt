@@ -71,4 +71,11 @@ class OnCallShiftTest {
         assertEquals(Duty(primary = true), duty("bob", listOf(primary, backup), emptyList(), now))
         assertEquals(Duty(escalations = listOf(Escalation(15))), duty(me, listOf(primary, backup.copy(onCallIds = emptyList())), periods, now + 30 * hour))
     }
+
+    @Test
+    fun unroutedScheduleNeverPutsMeOnCall() {
+        val unrouted = ScheduleEntity("s", "S", "t", null, true, onCallIds = listOf(me), nextOnCallIds = emptyList(), fetchedAt = now, escalationDelayMinutes = NOT_ROUTED)
+        assertEquals(Duty(), duty(me, listOf(unrouted), emptyList(), now))
+        assertFalse(isOnCall(me, listOf(unrouted), periods, now + 30 * hour))
+    }
 }

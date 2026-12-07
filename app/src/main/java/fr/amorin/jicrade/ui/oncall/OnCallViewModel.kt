@@ -34,7 +34,7 @@ data class ScheduleCard(
     val onCallNext: List<String>,
     val myCurrentShift: OnCallPeriodEntity?,
     val myNextShift: OnCallPeriodEntity?,
-    val escalation: Escalation,
+    val escalation: Escalation?,
     val colors: Map<String, Int>,
 )
 

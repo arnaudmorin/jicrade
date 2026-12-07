@@ -59,4 +59,11 @@ class RoutingTest {
         assertEquals(Escalation(0), levels["l2"])
         assertEquals(Escalation(0), levels["l3"])
     }
+
+    @Test
+    fun unknownRoutingKeepsSchedulesPrimary() {
+        assertEquals(Escalation(0), routedEscalation(null, "any"))
+        assertEquals(null, routedEscalation(mapOf("l1" to Escalation(0)), "unrouted"))
+        assertEquals(Escalation(15), routedEscalation(mapOf("l2" to Escalation(15)), "l2"))
+    }
 }

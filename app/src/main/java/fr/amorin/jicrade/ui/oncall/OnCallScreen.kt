@@ -113,8 +113,13 @@ private fun ScheduleCardView(card: ScheduleCard, state: OnCallState, onClick: ()
                 Text(card.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!card.escalation.primary) {
-                Text(escalationText(card.escalation).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val escalation = card.escalation
+            if (escalation?.primary != true) {
+                Text(
+                    escalation?.let { escalationText(it).replaceFirstChar { c -> c.uppercase() } } ?: "No routing rule reaches this schedule, it never notifies",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             People("Now", card.onCallNow, card, state, bold = true)
             People("Next", card.onCallNext, card, state)

@@ -12,6 +12,12 @@ data class Escalation(val delayMinutes: Int, val untilClosed: Boolean = false) {
     val primary: Boolean get() = delayMinutes == 0
 }
 
+const val NOT_ROUTED = -1
+
+/** Null [routing] means unknown: the schedule stays primary so a failed fetch never silences alerts. */
+fun routedEscalation(routing: Map<String, Escalation>?, scheduleId: String): Escalation? =
+    if (routing == null) Escalation(0) else routing[scheduleId]
+
 private val earliest = compareBy<Escalation> { it.delayMinutes }.thenBy { !it.untilClosed }
 
 fun scheduleEscalations(rules: List<RoutingRuleDto>, escalations: List<EscalationDto>): Map<String, Escalation> {

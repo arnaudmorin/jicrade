@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- A shift on a schedule that no routing rule reaches no longer counts as on call, so it no longer
+  notifies every alert. If the routing rules cannot be loaded, shifts still notify as before.
+
 ## [0.11.0] - 2026-12-07
 
 ### Added

@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import fr.amorin.jicrade.data.repo.Escalation
+import fr.amorin.jicrade.data.repo.NOT_ROUTED
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -61,7 +62,9 @@ data class ScheduleEntity(
     @ColumnInfo(defaultValue = "0") val escalationDelayMinutes: Int = 0,
     @ColumnInfo(defaultValue = "0") val escalationUntilClosed: Boolean = false,
 ) {
-    val escalation: Escalation get() = Escalation(escalationDelayMinutes, escalationUntilClosed)
+    /** Null when no routing rule reaches this schedule, so its shifts never page. */
+    val escalation: Escalation?
+        get() = if (escalationDelayMinutes == NOT_ROUTED) null else Escalation(escalationDelayMinutes, escalationUntilClosed)
 }
 
 @Entity(tableName = "on_call_periods")

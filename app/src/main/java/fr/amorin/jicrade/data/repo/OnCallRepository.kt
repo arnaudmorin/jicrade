@@ -111,9 +111,12 @@ class OnCallRepository @Inject constructor(
         val session = sessionHolder.require()
         val now = System.currentTimeMillis()
         val mine = fetchSchedules().filter { it.teamId == session.teamId && it.enabled }
-        val routing = runCatching { fetchRouting(session.teamId).let { scheduleEscalations(it.first, it.second) } }.getOrDefault(emptyMap())
+        val routing = runCatching { fetchRouting(session.teamId) }.getOrNull()
+            ?.takeIf { (rules, _) -> rules.isNotEmpty() }
+            ?.let { (rules, escalations) -> scheduleEscalations(rules, escalations) }
 
         val schedules = mine.map { s ->
+            val escalation = routedEscalation(routing, s.id)
             ScheduleEntity(
                 id = s.id,
                 name = s.name ?: s.id,
@@ -123,8 +126,8 @@ class OnCallRepository @Inject constructor(
                 onCallIds = runCatching { api(json) { opsApi.onCalls(cloudId, s.id).onCallUsers } }.getOrDefault(emptyList()),
                 nextOnCallIds = runCatching { api(json) { opsApi.nextOnCalls(cloudId, s.id).nextOnCallUsers } }.getOrDefault(emptyList()),
                 fetchedAt = now,
-                escalationDelayMinutes = routing[s.id]?.delayMinutes ?: 0,
-                escalationUntilClosed = routing[s.id]?.untilClosed ?: false,
+                escalationDelayMinutes = escalation?.delayMinutes ?: NOT_ROUTED,
+                escalationUntilClosed = escalation?.untilClosed ?: false,
             )
         }
         val months = settings.current().horizonMonths
@@ -278,7 +281,7 @@ fun duty(
     val byId = periods.groupBy { it.scheduleId }
     val active = schedules.filter { s -> accountId in s.onCallIds || byId[s.id].orEmpty().currentShift(accountId, now) != null }
     val unknown = periods.filter { p -> schedules.none { it.id == p.scheduleId } }.currentShift(accountId, now) != null
-    val (primary, escalated) = active.map { it.escalation }.partition { it.primary }
+    val (primary, escalated) = active.mapNotNull { it.escalation }.partition { it.primary }
     return Duty(primary = primary.isNotEmpty() || unknown, escalations = escalated)
 }
 
