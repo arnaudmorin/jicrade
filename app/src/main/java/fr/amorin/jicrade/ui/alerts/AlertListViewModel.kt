@@ -23,7 +23,9 @@ import javax.inject.Inject
 
 enum class AlertTab(val label: String) { OPEN("Open"), ACKED("Acked"), CLOSED("Closed") }
 
-enum class NotificationStatus(val label: String?) { ON_CALL("on call"), OFF_DUTY("not on call · silent"), ALWAYS(null), MUTED("muted") }
+enum class NotificationStatus(val label: String?) {
+    ON_CALL("on call"), ESCALATION("on call · escalations only"), OFF_DUTY("not on call · silent"), ALWAYS(null), MUTED("muted")
+}
 
 data class AlertListState(
     val open: List<AlertEntity> = emptyList(),
@@ -55,8 +57,8 @@ class AlertListViewModel @Inject constructor(
     private val transient = MutableStateFlow(AlertListState())
 
     val state: StateFlow<AlertListState> = combine(
-        alerts.alerts(), settings.settings, sessionHolder.session, onCall.onCallNow(), transient,
-    ) { list, prefs, session, onCallNow, t ->
+        alerts.alerts(), settings.settings, sessionHolder.session, onCall.dutyNow(), transient,
+    ) { list, prefs, session, duty, t ->
         val sorted = list.sortedWith(compareByDescending<AlertEntity> { it.createdAt }.thenBy { it.priority })
         val byTab = mapOf(
             AlertTab.OPEN to sorted.filter { it.isOpen },
@@ -75,7 +77,11 @@ class AlertListViewModel @Inject constructor(
             status = when (prefs.notificationMode) {
                 NotificationMode.NEVER -> NotificationStatus.MUTED
                 NotificationMode.ALWAYS -> NotificationStatus.ALWAYS
-                NotificationMode.ON_CALL -> if (onCallNow) NotificationStatus.ON_CALL else NotificationStatus.OFF_DUTY
+                NotificationMode.ON_CALL -> when {
+                    duty.primary -> NotificationStatus.ON_CALL
+                    duty.onCall -> NotificationStatus.ESCALATION
+                    else -> NotificationStatus.OFF_DUTY
+                }
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlertListState())

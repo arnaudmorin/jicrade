@@ -18,6 +18,7 @@ import fr.amorin.jicrade.data.local.SettingsStore
 import fr.amorin.jicrade.data.remote.dto.TeamDto
 import fr.amorin.jicrade.data.remote.toUserMessage
 import fr.amorin.jicrade.data.repo.AuthRepository
+import fr.amorin.jicrade.data.repo.Duty
 import fr.amorin.jicrade.data.repo.OnCallRepository
 import fr.amorin.jicrade.data.repo.nextShift
 import fr.amorin.jicrade.sync.AlarmVolume
@@ -47,7 +48,7 @@ data class RingtoneOption(val uri: String?, val title: String)
 data class SettingsState(
     val session: Session? = null,
     val settings: Settings = Settings(),
-    val onCallNow: Boolean = false,
+    val duty: Duty = Duty(),
     val nextShiftStart: Long? = null,
     val pollingRunning: Boolean = false,
     val teams: List<TeamDto>? = null,
@@ -67,20 +68,20 @@ class SettingsViewModel @Inject constructor(
     private val transient = MutableStateFlow(SettingsState())
 
     val state: StateFlow<SettingsState> = combine(
-        sessionHolder.session, settingsStore.settings, onCall.onCallNow(), onCall.snapshot(),
+        sessionHolder.session, settingsStore.settings, onCall.dutyNow(), onCall.snapshot(),
         OnCallPollingService.running, transient,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val session = values[0] as Session?
         val prefs = values[1] as Settings
-        val onCallNow = values[2] as Boolean
+        val duty = values[2] as Duty
         val snap = values[3] as fr.amorin.jicrade.data.repo.OnCallSnapshot
         val running = values[4] as Boolean
         val t = values[5] as SettingsState
         t.copy(
             session = session,
             settings = prefs,
-            onCallNow = onCallNow,
+            duty = duty,
             nextShiftStart = session?.let { s -> snap.schedules.flatMap { it.periods }.nextShift(s.accountId)?.start },
             pollingRunning = running,
         )
@@ -217,7 +218,7 @@ class SettingsViewModel @Inject constructor(
         AlarmVolume.restore(context)
     }
 
-    fun sendTestNotification() = Notifications.showTestAlert(context, state.value.settings, NotificationPolicy.bypassDnd(state.value.onCallNow))
+    fun sendTestNotification() = Notifications.showTestAlert(context, state.value.settings, NotificationPolicy.bypassDnd(state.value.duty))
 
     override fun onCleared() {
         stopSoundPreview()

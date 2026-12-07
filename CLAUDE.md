@@ -49,8 +49,10 @@ ui           Compose screens per feature with Hilt ViewModels; AppNav holds bott
 
 - `sync/NotificationPolicy.kt` is the only place deciding whether an alert notifies and whether
   fast polling should run; keep it pure and unit-tested.
-- "Am I on call" = `OnCallRepository.amIOnCall()` (live `on-calls` per schedule, 10-minute cache,
-  timeline periods as fallback). `PollingController.evaluate()` starts/stops the foreground
+- "Am I on call" = `OnCallRepository.myDuty()` (live `on-calls` per schedule, 10-minute cache,
+  timeline periods as fallback). Each schedule carries its escalation delay, resolved in
+  `data/repo/Routing.kt` from the team's routing rules and escalations: a primary shift notifies
+  every alert, an escalation-only shift notifies only alerts still unhandled once their delay passes. `PollingController.evaluate()` starts/stops the foreground
   service and arms an exact alarm for the next shift boundary.
 - Two "new alert" channels exist because Android freezes a channel's DND bypass after creation:
   `alerts_new_v2` (bypasses DND, alarm stream) and `alerts_new_quiet_v2`;

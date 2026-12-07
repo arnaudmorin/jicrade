@@ -1,7 +1,9 @@
 package fr.amorin.jicrade.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import fr.amorin.jicrade.data.repo.Escalation
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -56,7 +58,11 @@ data class ScheduleEntity(
     val onCallIds: List<String>,
     val nextOnCallIds: List<String>,
     val fetchedAt: Long,
-)
+    @ColumnInfo(defaultValue = "0") val escalationDelayMinutes: Int = 0,
+    @ColumnInfo(defaultValue = "0") val escalationUntilClosed: Boolean = false,
+) {
+    val escalation: Escalation get() = Escalation(escalationDelayMinutes, escalationUntilClosed)
+}
 
 @Entity(tableName = "on_call_periods")
 data class OnCallPeriodEntity(

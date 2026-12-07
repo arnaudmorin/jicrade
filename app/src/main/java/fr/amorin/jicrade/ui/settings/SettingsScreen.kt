@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.amorin.jicrade.BuildConfig
 import fr.amorin.jicrade.data.local.NotificationMode
 import fr.amorin.jicrade.data.local.PollingMode
+import fr.amorin.jicrade.ui.common.escalationText
 import fr.amorin.jicrade.ui.common.formatDateTime
 import fr.amorin.jicrade.ui.common.horizonText
 import fr.amorin.jicrade.ui.common.stripEmailDomain
@@ -161,7 +162,9 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
                         NotificationMode.NEVER -> "Muted. Alerts are still synced but nothing is shown"
                         NotificationMode.ALWAYS -> "Every new alert notifies, on call or not"
                         NotificationMode.ON_CALL -> when {
-                            state.onCallNow -> "You are on call now, new alerts will notify"
+                            state.duty.primary -> "You are on call now, new alerts will notify"
+                            state.duty.firstEscalation != null ->
+                                "You are on call as backup (${escalationText(state.duty.firstEscalation!!)}): alerts notify only once escalated to you"
                             state.nextShiftStart != null -> "Not on call, silent until your shift on ${formatDateTime(state.nextShiftStart!!)}. Alerts addressed to you personally still notify"
                             else -> "Not on call, silent. Alerts addressed to you personally still notify"
                         }

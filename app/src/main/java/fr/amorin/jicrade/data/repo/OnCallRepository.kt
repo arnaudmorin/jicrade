@@ -8,9 +8,13 @@ import fr.amorin.jicrade.data.local.ScheduleEntity
 import fr.amorin.jicrade.data.local.SettingsStore
 import fr.amorin.jicrade.data.remote.OpsApi
 import fr.amorin.jicrade.data.remote.api
+import fr.amorin.jicrade.data.remote.decodeEscalations
 import fr.amorin.jicrade.data.remote.decodeOverrides
+import fr.amorin.jicrade.data.remote.decodeRoutingRules
+import fr.amorin.jicrade.data.remote.dto.EscalationDto
 import fr.amorin.jicrade.data.remote.dto.OverrideRequest
 import fr.amorin.jicrade.data.remote.dto.OverrideResponderDto
+import fr.amorin.jicrade.data.remote.dto.RoutingRuleDto
 import fr.amorin.jicrade.data.remote.dto.ScheduleDto
 import fr.amorin.jicrade.data.remote.dto.TimelineDto
 import kotlinx.coroutines.async
@@ -35,6 +39,18 @@ data class ScheduleOverride(
 data class ScheduleOnCall(
     val schedule: ScheduleEntity,
     val periods: List<OnCallPeriodEntity>,
+)
+
+/** Which of my current shifts page me: a primary one notifies every alert, escalations only late ones. */
+data class Duty(val primary: Boolean = false, val escalations: List<Escalation> = emptyList()) {
+    val onCall: Boolean get() = primary || escalations.isNotEmpty()
+    val firstEscalation: Escalation? get() = escalations.minByOrNull { it.delayMinutes }
+}
+
+data class TeamRouting(
+    val rules: List<RoutingRuleDto>,
+    val escalations: List<EscalationDto>,
+    val scheduleNames: Map<String, String>,
 )
 
 data class OnCallSnapshot(
@@ -63,11 +79,11 @@ class OnCallRepository @Inject constructor(
         OnCallSnapshot(schedules.map { ScheduleOnCall(it, byId[it.id].orEmpty()) }, names)
     }
 
-    fun onCallNow(): Flow<Boolean> = combine(sessionHolder.session, snapshot()) { session, snap ->
-        session != null && isOnCall(session.accountId, snap.schedules.map { it.schedule }, snap.schedules.flatMap { it.periods })
+    fun dutyNow(): Flow<Duty> = combine(sessionHolder.session, snapshot()) { session, snap ->
+        if (session == null) Duty() else duty(session.accountId, snap.schedules.map { it.schedule }, snap.schedules.flatMap { it.periods })
     }
 
-    suspend fun amIOnCall(maxAgeMs: Long = 10 * 60_000L): Boolean {
+    suspend fun myDuty(maxAgeMs: Long = 10 * 60_000L): Duty {
         val session = sessionHolder.require()
         val now = System.currentTimeMillis()
         var schedules = scheduleDao.schedules()
@@ -83,7 +99,7 @@ class OnCallRepository @Inject constructor(
             }
             schedules = scheduleDao.schedules()
         }
-        return isOnCall(session.accountId, schedules, scheduleDao.periods(), now)
+        return duty(session.accountId, schedules, scheduleDao.periods(), now)
     }
 
     suspend fun nextBoundary(now: Long = System.currentTimeMillis()): Long? {
@@ -95,6 +111,7 @@ class OnCallRepository @Inject constructor(
         val session = sessionHolder.require()
         val now = System.currentTimeMillis()
         val mine = fetchSchedules().filter { it.teamId == session.teamId && it.enabled }
+        val routing = runCatching { fetchRouting(session.teamId).let { scheduleEscalations(it.first, it.second) } }.getOrDefault(emptyMap())
 
         val schedules = mine.map { s ->
             ScheduleEntity(
@@ -106,6 +123,8 @@ class OnCallRepository @Inject constructor(
                 onCallIds = runCatching { api(json) { opsApi.onCalls(cloudId, s.id).onCallUsers } }.getOrDefault(emptyList()),
                 nextOnCallIds = runCatching { api(json) { opsApi.nextOnCalls(cloudId, s.id).nextOnCallUsers } }.getOrDefault(emptyList()),
                 fetchedAt = now,
+                escalationDelayMinutes = routing[s.id]?.delayMinutes ?: 0,
+                escalationUntilClosed = routing[s.id]?.untilClosed ?: false,
             )
         }
         val months = settings.current().horizonMonths
@@ -200,6 +219,29 @@ class OnCallRepository @Inject constructor(
         }
     }
 
+    suspend fun routing(): TeamRouting = coroutineScope {
+        val routing = async { fetchRouting(sessionHolder.require().teamId) }
+        val schedules = async { fetchSchedules() }
+        val (rules, escalations) = routing.await()
+        users.ensure(escalations.flatMap { e -> e.rules.mapNotNull { r -> r.recipient?.takeIf { it.type == "user" }?.id } })
+        TeamRouting(rules.sortedBy { it.order ?: Int.MAX_VALUE }, escalations, schedules.await().associate { it.id to (it.name ?: it.id) })
+    }
+
+    private suspend fun fetchRouting(teamId: String): Pair<List<RoutingRuleDto>, List<EscalationDto>> = coroutineScope {
+        val rules = async { fetchPaged { offset -> json.decodeRoutingRules(opsApi.routingRules(cloudId, teamId, offset = offset)) } }
+        val escalations = async { fetchPaged { offset -> json.decodeEscalations(opsApi.escalations(cloudId, teamId, offset = offset)) } }
+        rules.await() to escalations.await()
+    }
+
+    private suspend fun <T> fetchPaged(page: suspend (offset: Int) -> List<T>): List<T> {
+        val out = mutableListOf<T>()
+        while (true) {
+            val values = api(json) { page(out.size) }
+            out += values
+            if (values.size < 100) return out
+        }
+    }
+
     private fun TimelineDto.toPeriods(scheduleId: String): List<OnCallPeriodEntity> =
         finalTimeline?.rotations.orEmpty().flatMap { rotation ->
             rotation.periods.mapNotNull { p ->
@@ -219,13 +261,26 @@ class OnCallRepository @Inject constructor(
         }
 }
 
-// The on-calls endpoint reflects live overrides; the timeline is the offline fallback and errs on the side of notifying.
 fun isOnCall(
     accountId: String,
     schedules: List<ScheduleEntity>,
     periods: List<OnCallPeriodEntity>,
     now: Long = System.currentTimeMillis(),
-): Boolean = schedules.any { accountId in it.onCallIds } || periods.currentShift(accountId, now) != null
+): Boolean = duty(accountId, schedules, periods, now).onCall
+
+// The on-calls endpoint reflects live overrides; the timeline is the offline fallback and errs on the side of notifying.
+fun duty(
+    accountId: String,
+    schedules: List<ScheduleEntity>,
+    periods: List<OnCallPeriodEntity>,
+    now: Long = System.currentTimeMillis(),
+): Duty {
+    val byId = periods.groupBy { it.scheduleId }
+    val active = schedules.filter { s -> accountId in s.onCallIds || byId[s.id].orEmpty().currentShift(accountId, now) != null }
+    val unknown = periods.filter { p -> schedules.none { it.id == p.scheduleId } }.currentShift(accountId, now) != null
+    val (primary, escalated) = active.map { it.escalation }.partition { it.primary }
+    return Duty(primary = primary.isNotEmpty() || unknown, escalations = escalated)
+}
 
 fun List<OnCallPeriodEntity>.currentShift(accountId: String, now: Long = System.currentTimeMillis()): OnCallPeriodEntity? =
     firstOrNull { accountId in it.responderIds && it.start <= now && now < it.end }

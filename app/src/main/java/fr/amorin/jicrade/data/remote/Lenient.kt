@@ -1,7 +1,9 @@
 package fr.amorin.jicrade.data.remote
 
+import fr.amorin.jicrade.data.remote.dto.EscalationDto
 import fr.amorin.jicrade.data.remote.dto.JiraUserDto
 import fr.amorin.jicrade.data.remote.dto.OverrideDto
+import fr.amorin.jicrade.data.remote.dto.RoutingRuleDto
 import fr.amorin.jicrade.data.remote.dto.TeamDto
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -26,3 +28,7 @@ fun Json.decodeTeams(element: JsonElement): List<TeamDto> = decodeList(element, 
 fun Json.decodeOverrides(element: JsonElement): List<OverrideDto> = decodeList(element, OverrideDto.serializer())
 
 fun Json.decodeUsers(element: JsonElement): List<JiraUserDto> = decodeList(element, JiraUserDto.serializer())
+
+fun Json.decodeEscalations(element: JsonElement): List<EscalationDto> = decodeList(element, EscalationDto.serializer())
+
+fun Json.decodeRoutingRules(element: JsonElement): List<RoutingRuleDto> = decodeList(element, RoutingRuleDto.serializer())

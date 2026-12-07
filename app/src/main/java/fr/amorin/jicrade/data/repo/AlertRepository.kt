@@ -20,7 +20,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** [resolved] = alerts that were open before this sync and are now acked or closed. */
-data class SyncResult(val newAlerts: List<AlertEntity>, val resolved: List<AlertEntity>, val total: Int)
+data class SyncResult(
+    val newAlerts: List<AlertEntity>,
+    val resolved: List<AlertEntity>,
+    val total: Int,
+    val alerts: List<AlertEntity> = emptyList(),
+    val previousSyncAt: Long = 0L,
+    val syncedAt: Long = 0L,
+)
 
 @Singleton
 class AlertRepository @Inject constructor(
@@ -45,7 +52,8 @@ class AlertRepository @Inject constructor(
         val fetched = (active + closed).distinctBy { it.id }.map { it.toEntity(now) }
 
         val previous = alertDao.all().associateBy { it.id }
-        val firstSync = settings.current().lastSyncAt == 0L
+        val previousSyncAt = settings.current().lastSyncAt
+        val firstSync = previousSyncAt == 0L
         alertDao.replaceAll(fetched)
         settings.setLastSyncAt(now)
 
@@ -53,6 +61,9 @@ class AlertRepository @Inject constructor(
             newAlerts = if (firstSync) emptyList() else fetched.filter { it.isOpen && it.id !in previous },
             resolved = fetched.filter { !it.isOpen && previous[it.id]?.isOpen == true },
             total = fetched.size,
+            alerts = fetched,
+            previousSyncAt = previousSyncAt,
+            syncedAt = now,
         )
     }
 

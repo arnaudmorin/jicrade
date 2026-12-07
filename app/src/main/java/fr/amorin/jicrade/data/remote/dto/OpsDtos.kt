@@ -1,6 +1,7 @@
 package fr.amorin.jicrade.data.remote.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
@@ -152,3 +153,35 @@ data class ApiErrorDto(val title: String? = null, val code: String? = null)
 
 @Serializable
 data class ApiErrorsDto(val errors: List<ApiErrorDto> = emptyList(), val message: String? = null, val code: Int? = null)
+
+@Serializable
+data class RecipientDto(val id: String? = null, val type: String? = null)
+
+@Serializable
+data class EscalationRuleDto(
+    val condition: String? = null,
+    val notifyType: String? = null,
+    val delay: JsonElement? = null,
+    val recipient: RecipientDto? = null,
+)
+
+@Serializable
+data class EscalationDto(
+    val id: String,
+    val name: String? = null,
+    val description: String? = null,
+    val enabled: Boolean = true,
+    val rules: List<EscalationRuleDto> = emptyList(),
+)
+
+@Serializable
+data class RoutingRuleDto(
+    val id: String? = null,
+    val name: String? = null,
+    val order: Int? = null,
+    val isDefault: Boolean = false,
+    val timezone: String? = null,
+    val criteria: JsonElement? = null,
+    val timeRestriction: JsonElement? = null,
+    val notify: RecipientDto? = null,
+)

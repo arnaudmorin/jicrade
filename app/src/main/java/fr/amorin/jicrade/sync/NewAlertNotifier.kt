@@ -7,6 +7,7 @@ import fr.amorin.jicrade.data.local.AlertEntity
 import fr.amorin.jicrade.data.local.NotificationMode
 import fr.amorin.jicrade.data.local.SettingsStore
 import fr.amorin.jicrade.data.repo.AlertRepository
+import fr.amorin.jicrade.data.repo.Duty
 import fr.amorin.jicrade.data.repo.OnCallRepository
 import fr.amorin.jicrade.data.repo.SyncResult
 import javax.inject.Inject
@@ -26,12 +27,17 @@ class NewAlertNotifier @Inject constructor(
         if (prefs.notificationMode == NotificationMode.NEVER) return
         val accountId = sessionHolder.session.value?.accountId ?: return
 
-        val candidates = result.newAlerts.filter { it.priority <= prefs.minPriority }
-        val onCall = candidates.isNotEmpty() &&
-            runCatching { onCallRepository.amIOnCall() }.getOrDefault(false)
-        NotificationPolicy.select(candidates, prefs, onCall, accountId)
+        val worthChecking = result.alerts.any { !it.isClosed && it.priority <= prefs.minPriority }
+        val duty = if (worthChecking) runCatching { onCallRepository.myDuty() }.getOrDefault(Duty()) else Duty()
+        val escalated = NotificationPolicy.escalated(result.alerts, prefs, duty, result.previousSyncAt, result.syncedAt)
+        val escalatedIds = escalated.map { it.id }.toSet()
+        NotificationPolicy.select(result.newAlerts, prefs, duty, accountId)
+            .filter { it.id !in escalatedIds }
             .map { withDetails(it) }
-            .forEach { Notifications.showNewAlert(context, it, prefs, NotificationPolicy.bypassDnd(onCall)) }
+            .forEach { Notifications.showNewAlert(context, it, prefs, NotificationPolicy.bypassDnd(duty)) }
+        escalated
+            .map { withDetails(it) }
+            .forEach { Notifications.showNewAlert(context, it, prefs, bypassDnd = true) }
 
         if (prefs.notifyOnAck) {
             result.resolved.filter { it.isAcked }.forEach { Notifications.showAcked(context, it) }

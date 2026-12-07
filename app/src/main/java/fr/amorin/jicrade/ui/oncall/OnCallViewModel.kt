@@ -7,6 +7,7 @@ import fr.amorin.jicrade.data.auth.SessionHolder
 import fr.amorin.jicrade.data.local.OnCallPeriodEntity
 import fr.amorin.jicrade.data.local.SettingsStore
 import fr.amorin.jicrade.data.remote.toUserMessage
+import fr.amorin.jicrade.data.repo.Escalation
 import fr.amorin.jicrade.data.repo.OnCallRepository
 import fr.amorin.jicrade.data.repo.OnCallSnapshot
 import fr.amorin.jicrade.data.repo.currentShift
@@ -33,6 +34,7 @@ data class ScheduleCard(
     val onCallNext: List<String>,
     val myCurrentShift: OnCallPeriodEntity?,
     val myNextShift: OnCallPeriodEntity?,
+    val escalation: Escalation,
     val colors: Map<String, Int>,
 )
 
@@ -107,6 +109,7 @@ class OnCallViewModel @Inject constructor(
                 onCallNext = s.schedule.nextOnCallIds,
                 myCurrentShift = s.periods.currentShift(me, now),
                 myNextShift = s.periods.nextShift(me, now)?.takeIf { it.start < until },
+                escalation = s.schedule.escalation,
                 colors = assignColors(s.schedule.onCallIds + s.schedule.nextOnCallIds + s.periods.flatMap { it.responderIds }, personColors.size),
             )
         }

@@ -62,4 +62,13 @@ class OnCallShiftTest {
         assertTrue(isOnCall(me, listOf(liveBob), periods, now + 30 * hour))
         assertFalse(isOnCall(me, emptyList(), periods, now))
     }
+
+    @Test
+    fun dutySplitsPrimaryAndEscalationSchedules() {
+        val primary = ScheduleEntity("p", "P", "t", null, true, onCallIds = listOf("bob"), nextOnCallIds = emptyList(), fetchedAt = now)
+        val backup = primary.copy(id = "s", onCallIds = listOf(me), escalationDelayMinutes = 15)
+        assertEquals(Duty(escalations = listOf(Escalation(15))), duty(me, listOf(primary, backup), emptyList(), now))
+        assertEquals(Duty(primary = true), duty("bob", listOf(primary, backup), emptyList(), now))
+        assertEquals(Duty(escalations = listOf(Escalation(15))), duty(me, listOf(primary, backup.copy(onCallIds = emptyList())), periods, now + 30 * hour))
+    }
 }

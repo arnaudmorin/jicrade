@@ -1,5 +1,6 @@
 package fr.amorin.jicrade.ui.common
 
+import fr.amorin.jicrade.data.repo.Escalation
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,6 +42,11 @@ fun horizonText(months: Int): String = if (months == 1) "next month" else "next 
 fun durationText(startMillis: Long, endMillis: Long): String {
     val hours = (endMillis - startMillis) / 3_600_000
     return if (hours % 24 == 0L && hours >= 24) "${hours / 24} d" else "$hours h"
+}
+
+fun escalationText(e: Escalation): String {
+    val delay = if (e.delayMinutes % 60 == 0) "${e.delayMinutes / 60} h" else "${e.delayMinutes} min"
+    return "escalation after $delay if not ${if (e.untilClosed) "closed" else "acked"}"
 }
 
 private val emailRegex = Regex("""([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*""")

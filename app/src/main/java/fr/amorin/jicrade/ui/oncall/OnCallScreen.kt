@@ -15,11 +15,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -39,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.amorin.jicrade.ui.common.EmptyState
 import fr.amorin.jicrade.ui.common.durationText
+import fr.amorin.jicrade.ui.common.escalationText
 import fr.amorin.jicrade.ui.common.formatDateTime
 import fr.amorin.jicrade.ui.common.horizonText
 import fr.amorin.jicrade.ui.common.relativeIn
@@ -46,12 +49,15 @@ import fr.amorin.jicrade.ui.theme.personColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnCallScreen(onOpenSchedule: (String) -> Unit, onOpenMyShifts: () -> Unit, vm: OnCallViewModel = hiltViewModel()) {
+fun OnCallScreen(onOpenSchedule: (String) -> Unit, onOpenMyShifts: () -> Unit, onOpenRouting: () -> Unit, vm: OnCallViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("On-call") }) }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+    Scaffold(topBar = { TopAppBar(
+                title = { Text("On-call") },
+                actions = { IconButton(onClick = onOpenRouting) { Icon(Icons.Default.Route, contentDescription = "Routing") } },
+            ) }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.padding(padding).fillMaxSize()) {
             if (state.schedules.isEmpty()) {
                 EmptyState(
@@ -106,6 +112,9 @@ private fun ScheduleCardView(card: ScheduleCard, state: OnCallState, onClick: ()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(card.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!card.escalation.primary) {
+                Text(escalationText(card.escalation).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             People("Now", card.onCallNow, card, state, bold = true)
             People("Next", card.onCallNext, card, state)

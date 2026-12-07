@@ -25,7 +25,7 @@ class PollingController @Inject constructor(
 
     suspend fun evaluate() = mutex.withLock {
         val prefs = settings.current()
-        val onCallNow = prefs.pollingMode == PollingMode.AUTO && runCatching { onCall.amIOnCall() }.getOrDefault(false)
+        val onCallNow = prefs.pollingMode == PollingMode.AUTO && runCatching { onCall.myDuty().onCall }.getOrDefault(false)
         val wanted = NotificationPolicy.pollingWanted(prefs.pollingMode, onCallNow)
         when {
             wanted && !OnCallPollingService.running.value -> start()

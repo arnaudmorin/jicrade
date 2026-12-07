@@ -71,7 +71,7 @@ class OnCallPollingService : LifecycleService() {
             val status = try {
                 val result = alerts.sync()
                 notifier.notify(result)
-                if (prefs.pollingMode == PollingMode.AUTO && !onCall.amIOnCall()) {
+                if (prefs.pollingMode == PollingMode.AUTO && !onCall.myDuty().onCall) {
                     stopSelf(); return
                 }
                 "Last check ${LocalTime.now().format(TIME)} · ${result.total} alerts"

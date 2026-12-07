@@ -26,6 +26,7 @@ import fr.amorin.jicrade.ui.alerts.AlertListScreen
 import fr.amorin.jicrade.ui.oncall.MyShiftsScreen
 import fr.amorin.jicrade.ui.oncall.OnCallScreen
 import fr.amorin.jicrade.ui.oncall.OverridesScreen
+import fr.amorin.jicrade.ui.oncall.RoutingScreen
 import fr.amorin.jicrade.ui.oncall.ScheduleScreen
 import fr.amorin.jicrade.ui.settings.SettingsScreen
 
@@ -40,6 +41,7 @@ object Routes {
     const val OVERRIDES = "oncall/{id}/overrides"
     fun overrides(id: String) = "oncall/$id/overrides"
     const val MY_SHIFTS = "myshifts"
+    const val ROUTING = "routing"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -80,7 +82,8 @@ fun AppNav(navController: NavHostController) {
     ) { padding ->
         NavHost(navController, startDestination = Routes.ALERTS, modifier = Modifier.padding(padding)) {
             composable(Routes.ALERTS) { AlertListScreen(onOpenAlert = { navController.navigate(Routes.alert(it)) }) }
-            composable(Routes.ONCALL) { OnCallScreen(onOpenSchedule = { navController.navigate(Routes.schedule(it)) }, onOpenMyShifts = { navController.navigate(Routes.MY_SHIFTS) }) }
+            composable(Routes.ONCALL) { OnCallScreen(onOpenSchedule = { navController.navigate(Routes.schedule(it)) }, onOpenMyShifts = { navController.navigate(Routes.MY_SHIFTS) }, onOpenRouting = { navController.navigate(Routes.ROUTING) }) }
+            composable(Routes.ROUTING) { RoutingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.MY_SHIFTS) { MyShiftsScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.SCHEDULE, arguments = listOf(navArgument("id") { })) { entry ->
                 val id = entry.arguments?.getString("id").orEmpty()

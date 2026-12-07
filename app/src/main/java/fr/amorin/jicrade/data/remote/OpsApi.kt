@@ -122,4 +122,20 @@ interface OpsApi {
 
     @DELETE("jsm/ops/api/{cloudId}/v1/schedules/{scheduleId}/overrides/{alias}")
     suspend fun deleteOverride(@Path("cloudId") cloudId: String, @Path("scheduleId") scheduleId: String, @Path("alias") alias: String): Unit
+
+    @GET("jsm/ops/api/{cloudId}/v1/teams/{teamId}/escalations")
+    suspend fun escalations(
+        @Path("cloudId") cloudId: String,
+        @Path("teamId") teamId: String,
+        @Query("size") size: Int = 100,
+        @Query("offset") offset: Int = 0,
+    ): JsonElement
+
+    @GET("jsm/ops/api/{cloudId}/v1/teams/{teamId}/routing-rules")
+    suspend fun routingRules(
+        @Path("cloudId") cloudId: String,
+        @Path("teamId") teamId: String,
+        @Query("size") size: Int = 100,
+        @Query("offset") offset: Int = 0,
+    ): JsonElement
 }
