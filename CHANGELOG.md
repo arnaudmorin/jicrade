@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Escalation-aware on-call. When you are on call on a schedule that is only reached at a later
+  escalation step, new alerts stay silent; an alert notifies (bypassing Do Not Disturb) once it is
+  escalated to you, i.e. still unacknowledged (or unclosed) after that step's delay. The delay is
+  read from the team's routing rules and escalations and shown on the schedule card.
+- Routing screen, from the On-call tab: the team's routing rules in order, with their conditions,
+  time windows and escalation steps, highlighting where you are on call.
+
 ## [0.10.1] - 2026-11-30
 
 ### Fixed
