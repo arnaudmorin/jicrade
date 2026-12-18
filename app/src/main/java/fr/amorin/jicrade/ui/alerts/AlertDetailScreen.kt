@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,6 +108,7 @@ fun AlertDetailScreen(onBack: () -> Unit, vm: AlertDetailViewModel = hiltViewMod
                         }
                     }
                 }
+                item { InterventionSection(state, vm) }
                 item { NotesSection(state, vm) }
                 if (state.logs.isNotEmpty()) {
                     item {
@@ -167,6 +170,31 @@ private fun DetailLine(label: String, value: String, mono: Boolean = false) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(110.dp))
         Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = if (mono) FontFamily.Monospace else null)
+    }
+}
+
+@Composable
+private fun InterventionSection(state: AlertDetailState, vm: AlertDetailViewModel) {
+    var draft by remember(state.interMinutes) { mutableStateOf(state.interMinutes?.toString().orEmpty()) }
+    val minutes = draft.toIntOrNull()?.takeIf { it > 0 }
+    Section("Intervention") {
+        Text(
+            state.interMinutes?.let { "Tagged: $it min" } ?: "Not tagged",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { v -> draft = v.filter(Char::isDigit).take(4) },
+                label = { Text("Minutes") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { vm.setInter(minutes) }, enabled = minutes != null && minutes != state.interMinutes && !state.busy) { Text("Save") }
+            if (state.interMinutes != null) OutlinedButton(onClick = { vm.setInter(null) }, enabled = !state.busy) { Text("Remove") }
+        }
     }
 }
 

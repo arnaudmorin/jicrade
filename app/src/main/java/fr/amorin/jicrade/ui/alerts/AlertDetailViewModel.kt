@@ -4,12 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.amorin.jicrade.data.auth.SessionHolder
 import fr.amorin.jicrade.data.local.AlertEntity
 import fr.amorin.jicrade.data.remote.dto.LogDto
 import fr.amorin.jicrade.data.remote.dto.NoteDto
 import fr.amorin.jicrade.data.remote.toUserMessage
 import fr.amorin.jicrade.data.repo.AlertRepository
 import fr.amorin.jicrade.data.repo.UserRepository
+import fr.amorin.jicrade.data.repo.myInterMinutes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ data class AlertDetailState(
     val notes: List<NoteDto> = emptyList(),
     val logs: List<LogDto> = emptyList(),
     val names: Map<String, String> = emptyMap(),
+    val interMinutes: Int? = null,
     val loading: Boolean = true,
     val busy: Boolean = false,
     val error: String? = null,
@@ -36,12 +39,14 @@ class AlertDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val alerts: AlertRepository,
     private val users: UserRepository,
+    sessionHolder: SessionHolder,
 ) : ViewModel() {
+    private val email = sessionHolder.session.value?.credentials?.email.orEmpty()
     val alertId: String = checkNotNull(savedState["id"])
     private val transient = MutableStateFlow(AlertDetailState())
 
     val state: StateFlow<AlertDetailState> = combine(alerts.alert(alertId), users.names(), transient) { alert, names, t ->
-        t.copy(alert = alert, names = names)
+        t.copy(alert = alert, names = names, interMinutes = alert?.let { myInterMinutes(it.tags, email) })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlertDetailState())
 
     init {
@@ -69,6 +74,7 @@ class AlertDetailViewModel @Inject constructor(
     fun unacknowledge() = act { alerts.unacknowledge(alertId) }
     fun close() = act { alerts.close(alertId) }
     fun snooze(hours: Int) = act { alerts.snooze(alertId, System.currentTimeMillis() + hours * 3_600_000L) }
+    fun setInter(minutes: Int?) = act { alerts.setInterTag(alertId, minutes) }
     fun addNote(text: String) = act {
         alerts.addNote(alertId, text)
         transient.update { it.copy(notes = runCatching { alerts.notes(alertId) }.getOrDefault(it.notes)) }

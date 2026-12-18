@@ -13,11 +13,13 @@ import fr.amorin.jicrade.data.remote.dto.OverrideDto
 import fr.amorin.jicrade.data.remote.dto.OverrideRequest
 import fr.amorin.jicrade.data.remote.dto.SnoozeRequest
 import fr.amorin.jicrade.data.remote.dto.SuccessDto
+import fr.amorin.jicrade.data.remote.dto.TagsRequest
 import fr.amorin.jicrade.data.remote.dto.TimelineDto
 import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -51,6 +53,12 @@ interface OpsApi {
 
     @POST("jsm/ops/api/{cloudId}/v1/alerts/{id}/snooze")
     suspend fun snooze(@Path("cloudId") cloudId: String, @Path("id") id: String, @Body body: SnoozeRequest): SuccessDto
+
+    @POST("jsm/ops/api/{cloudId}/v1/alerts/{id}/tags")
+    suspend fun addTags(@Path("cloudId") cloudId: String, @Path("id") id: String, @Body body: TagsRequest): SuccessDto
+
+    @HTTP(method = "DELETE", path = "jsm/ops/api/{cloudId}/v1/alerts/{id}/tags", hasBody = true)
+    suspend fun deleteTags(@Path("cloudId") cloudId: String, @Path("id") id: String, @Body body: TagsRequest): SuccessDto
 
     @GET("jsm/ops/api/{cloudId}/v1/alerts/{id}/notes")
     suspend fun notes(

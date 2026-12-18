@@ -76,6 +76,9 @@ data class SnoozeRequest(val endTime: String)
 data class NoteRequest(val note: String)
 
 @Serializable
+data class TagsRequest(val tags: List<String>)
+
+@Serializable
 data class TeamDto(val teamId: String, val teamName: String)
 
 @Serializable

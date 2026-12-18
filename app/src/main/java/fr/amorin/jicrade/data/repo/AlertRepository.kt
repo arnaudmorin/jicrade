@@ -11,6 +11,7 @@ import fr.amorin.jicrade.data.remote.dto.LogDto
 import fr.amorin.jicrade.data.remote.dto.NoteDto
 import fr.amorin.jicrade.data.remote.dto.NoteRequest
 import fr.amorin.jicrade.data.remote.dto.SnoozeRequest
+import fr.amorin.jicrade.data.remote.dto.TagsRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +91,18 @@ class AlertRepository @Inject constructor(
         action(id, { it.copy(status = "snoozed", snoozed = true, snoozedUntil = untilEpochMillis) }) {
             opsApi.snooze(cloudId, id, SnoozeRequest(formatIso(untilEpochMillis)))
         }
+
+    suspend fun setInterTag(id: String, minutes: Int?) {
+        val email = sessionHolder.require().credentials.email
+        val current = alertDao.get(id)?.tags ?: fetchOne(id).tags
+        val old = current.filter { isMyInterTag(it, email) }
+        val new = minutes?.let { interTag(it, email) }
+        if (old == listOfNotNull(new)) return
+        action(id, { a -> a.copy(tags = a.tags - old.toSet() + listOfNotNull(new)) }) {
+            if (old.isNotEmpty()) opsApi.deleteTags(cloudId, id, TagsRequest(old))
+            if (new != null) opsApi.addTags(cloudId, id, TagsRequest(listOf(new)))
+        }
+    }
 
     // Actions are async 202s: apply the optimistic state, then refetch once the server has caught up.
     private suspend fun action(id: String, optimistic: (AlertEntity) -> AlertEntity, call: suspend () -> Unit) {
