@@ -11,7 +11,8 @@ import fr.amorin.jicrade.data.remote.dto.NoteDto
 import fr.amorin.jicrade.data.remote.toUserMessage
 import fr.amorin.jicrade.data.repo.AlertRepository
 import fr.amorin.jicrade.data.repo.UserRepository
-import fr.amorin.jicrade.data.repo.myInterMinutes
+import fr.amorin.jicrade.data.repo.InterTag
+import fr.amorin.jicrade.data.repo.myInterTag
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ data class AlertDetailState(
     val notes: List<NoteDto> = emptyList(),
     val logs: List<LogDto> = emptyList(),
     val names: Map<String, String> = emptyMap(),
-    val interMinutes: Int? = null,
+    val email: String = "",
+    val interTag: InterTag? = null,
     val loading: Boolean = true,
     val busy: Boolean = false,
     val error: String? = null,
@@ -46,7 +48,7 @@ class AlertDetailViewModel @Inject constructor(
     private val transient = MutableStateFlow(AlertDetailState())
 
     val state: StateFlow<AlertDetailState> = combine(alerts.alert(alertId), users.names(), transient) { alert, names, t ->
-        t.copy(alert = alert, names = names, interMinutes = alert?.let { myInterMinutes(it.tags, email) })
+        t.copy(alert = alert, names = names, email = email, interTag = alert?.let { myInterTag(it.tags, email) })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlertDetailState())
 
     init {
@@ -74,7 +76,7 @@ class AlertDetailViewModel @Inject constructor(
     fun unacknowledge() = act { alerts.unacknowledge(alertId) }
     fun close() = act { alerts.close(alertId) }
     fun snooze(hours: Int) = act { alerts.snooze(alertId, System.currentTimeMillis() + hours * 3_600_000L) }
-    fun setInter(minutes: Int?) = act { alerts.setInterTag(alertId, minutes) }
+    fun setInter(tag: InterTag?) = act { alerts.setInterTag(alertId, tag) }
     fun addNote(text: String) = act {
         alerts.addNote(alertId, text)
         transient.update { it.copy(notes = runCatching { alerts.notes(alertId) }.getOrDefault(it.notes)) }

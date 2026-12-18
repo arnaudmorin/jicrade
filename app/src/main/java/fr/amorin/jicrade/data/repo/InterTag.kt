@@ -1,13 +1,20 @@
 package fr.amorin.jicrade.data.repo
 
-fun interTag(minutes: Int, email: String) = "inter:$minutes:$email"
+const val MAX_TAG_LENGTH = 50
+private val PREFIXES = setOf("inter:", "Inter:", "INTER:")
 
-fun myInterMinutes(tag: String, email: String): Int? {
-    val parts = tag.split(':', limit = 3)
-    if (parts.size != 3 || parts[0] != "inter" || !parts[2].equals(email, ignoreCase = true)) return null
-    return parts[1].toIntOrNull()
+/** Intervention tag: `inter:[minutes]:[email]:[comment]`, every part after the prefix optional. */
+data class InterTag(val minutes: Int?, val email: String, val comment: String) {
+    val text: String get() = "inter:${minutes ?: ""}:$email" + if (comment.isNotEmpty()) ":$comment" else ""
+    val valid: Boolean get() = text.length <= MAX_TAG_LENGTH
 }
 
-fun isMyInterTag(tag: String, email: String) = myInterMinutes(tag, email) != null
+fun parseInterTag(tag: String): InterTag? {
+    if (tag.take(6) !in PREFIXES) return null
+    val parts = tag.drop(6).split(':', limit = 3)
+    return InterTag(parts[0].toIntOrNull(), parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" })
+}
 
-fun myInterMinutes(tags: List<String>, email: String): Int? = tags.firstNotNullOfOrNull { myInterMinutes(it, email) }
+fun isMyInterTag(tag: String, email: String) = parseInterTag(tag)?.email?.equals(email, ignoreCase = true) == true
+
+fun myInterTag(tags: List<String>, email: String): InterTag? = tags.firstOrNull { isMyInterTag(it, email) }?.let(::parseInterTag)

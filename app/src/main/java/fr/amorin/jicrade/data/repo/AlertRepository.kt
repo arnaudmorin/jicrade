@@ -92,11 +92,11 @@ class AlertRepository @Inject constructor(
             opsApi.snooze(cloudId, id, SnoozeRequest(formatIso(untilEpochMillis)))
         }
 
-    suspend fun setInterTag(id: String, minutes: Int?) {
+    suspend fun setInterTag(id: String, tag: InterTag?) {
         val email = sessionHolder.require().credentials.email
         val current = alertDao.get(id)?.tags ?: fetchOne(id).tags
         val old = current.filter { isMyInterTag(it, email) }
-        val new = minutes?.let { interTag(it, email) }
+        val new = tag?.copy(email = email)?.also { require(it.valid) { "Tag longer than $MAX_TAG_LENGTH characters" } }?.text
         if (old == listOfNotNull(new)) return
         action(id, { a -> a.copy(tags = a.tags - old.toSet() + listOfNotNull(new)) }) {
             if (old.isNotEmpty()) opsApi.deleteTags(cloudId, id, TagsRequest(old))

@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.amorin.jicrade.data.local.AlertEntity
+import fr.amorin.jicrade.data.repo.InterTag
+import fr.amorin.jicrade.data.repo.MAX_TAG_LENGTH
 import fr.amorin.jicrade.data.repo.parseInstant
 import fr.amorin.jicrade.ui.common.PriorityBadge
 import fr.amorin.jicrade.ui.common.formatDateTimeYear
@@ -175,25 +177,36 @@ private fun DetailLine(label: String, value: String, mono: Boolean = false) {
 
 @Composable
 private fun InterventionSection(state: AlertDetailState, vm: AlertDetailViewModel) {
-    var draft by remember(state.interMinutes) { mutableStateOf(state.interMinutes?.toString().orEmpty()) }
-    val minutes = draft.toIntOrNull()?.takeIf { it > 0 }
+    val current = state.interTag
+    var minutes by remember(current) { mutableStateOf(current?.minutes?.toString().orEmpty()) }
+    var comment by remember(current) { mutableStateOf(current?.comment.orEmpty()) }
+    val draft = InterTag(minutes.toIntOrNull()?.takeIf { it > 0 }, state.email, comment.trim())
+    val left = MAX_TAG_LENGTH - draft.text.length
     Section("Intervention") {
-        Text(
-            state.interMinutes?.let { "Tagged: $it min" } ?: "Not tagged",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(current?.text ?: "Not tagged", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        OutlinedTextField(
+            value = minutes,
+            onValueChange = { v -> minutes = v.filter(Char::isDigit).take(4) },
+            label = { Text("Minutes (empty: ack to close time)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { v -> draft = v.filter(Char::isDigit).take(4) },
-                label = { Text("Minutes") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = { vm.setInter(minutes) }, enabled = minutes != null && minutes != state.interMinutes && !state.busy) { Text("Save") }
-            if (state.interMinutes != null) OutlinedButton(onClick = { vm.setInter(null) }, enabled = !state.busy) { Text("Remove") }
+        OutlinedTextField(
+            value = comment,
+            onValueChange = { v -> comment = v.replace(",", "").replace("\n", " ") },
+            label = { Text("Short comment (optional)") },
+            supportingText = { Text("$left characters left") },
+            isError = left < 0,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.setInter(draft) },
+                enabled = (minutes.isEmpty() || draft.minutes != null) && draft.valid && draft.text != current?.text && !state.busy,
+            ) { Text("Save") }
+            if (current != null) OutlinedButton(onClick = { vm.setInter(null) }, enabled = !state.busy) { Text("Remove") }
         }
     }
 }
