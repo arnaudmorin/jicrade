@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-18
 
 ### Added
 - Alert detail: set or remove your `inter:<minutes>:<email>` intervention tag; the email comes from
@@ -141,6 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Browse and manage on-call alerts (acknowledge, close, details).
 - Notifications for new alerts and on-call shift tracking.
 
+[0.12.0]: https://github.com/arnaudmorin/jicrade/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/arnaudmorin/jicrade/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/arnaudmorin/jicrade/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/arnaudmorin/jicrade/compare/v0.10.0...v0.10.1
