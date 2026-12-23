@@ -4,6 +4,7 @@ import fr.amorin.jicrade.data.local.OnCallPeriodEntity
 import fr.amorin.jicrade.data.repo.mergeShifts
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
@@ -62,5 +63,15 @@ class MyShiftsTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun calendarCoversEveryWeekUntilHorizon() {
+        val weeks = calendarWeeks(listOf(shift(at(12, 30, 20), at(12, 31, 8))), at(12, 23, 10), 1, zone)
+        assertEquals(LocalDate.of(2026, 12, 21), weeks.first().first)
+        assertEquals(LocalDate.of(2027, 1, 18), weeks.last().first)
+        assertEquals(5, weeks.size)
+        assertEquals(listOf(2, 3), weeks[1].second.map { it.day })
+        assertEquals(emptyList<ShiftBlock>(), weeks[0].second)
     }
 }

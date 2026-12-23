@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,15 +31,15 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,10 +80,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.amorin.jicrade.data.local.OnCallPeriodEntity
 import fr.amorin.jicrade.ui.theme.personColors
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 
 private const val CENTER = 520
 private val dayLabelWidth = 36.dp
@@ -98,7 +99,9 @@ private class SlotActions(
     val onManage: () -> Unit,
 )
 
-private data class SlotKey(val week: LocalDate, val day: Int, val index: Int)
+data class SlotKey(val week: LocalDate, val day: Int, val index: Int)
+
+typealias SlotContent = @Composable (block: ShiftBlock, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) -> Unit
 
 @Immutable
 private class People(val colors: Map<String, Int>, val names: Map<String, String>, val accountId: String) {
@@ -140,6 +143,7 @@ fun ScheduleScreen(onBack: () -> Unit, onOpenOverrides: () -> Unit, vm: Schedule
             onManage = { selected = null; onOpenOverrides() },
         )
     }
+    val slot: SlotContent = remember(people, actions) { { b, isSelected, onClick, modifier -> Slot(b, people, isSelected, onClick, actions, modifier) } }
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
     LaunchedEffect(state.notice) {
         val notice = state.notice ?: return@LaunchedEffect
@@ -204,10 +208,9 @@ fun ScheduleScreen(onBack: () -> Unit, onOpenOverrides: () -> Unit, vm: Schedule
                             isThisWeek = week == thisWeek,
                             today = today,
                             nowMin = nowMin,
-                            people = people,
                             selected = selected?.takeIf { it.week == week },
                             onSelect = onSelect,
-                            actions = actions,
+                            slot = slot,
                         )
                     }
                 }
@@ -248,17 +251,16 @@ fun ColorDot(color: Color, size: Int = 10) {
 }
 
 @Composable
-private fun WeekCard(
+fun WeekCard(
     week: LocalDate,
     blocks: List<ShiftBlock>?,
     loading: Boolean,
     isThisWeek: Boolean,
     today: LocalDate,
     nowMin: Int,
-    people: People,
     selected: SlotKey?,
     onSelect: (SlotKey) -> Unit,
-    actions: SlotActions,
+    slot: SlotContent,
 ) {
     val byDay = remember(blocks) { blocks.orEmpty().groupBy { it.day } }
     Card(Modifier.fillMaxWidth()) {
@@ -292,11 +294,11 @@ private fun WeekCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     DayTrack(
-                        week, d, byDay[d].orEmpty(), people,
+                        week, d, byDay[d].orEmpty(),
                         nowMin = if (isToday) nowMin else null,
                         selected = selected,
                         onSelect = onSelect,
-                        actions = actions,
+                        slot = slot,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -337,24 +339,17 @@ private fun DayTrack(
     week: LocalDate,
     day: Int,
     blocks: List<ShiftBlock>,
-    people: People,
     nowMin: Int?,
     selected: SlotKey?,
     onSelect: (SlotKey) -> Unit,
-    actions: SlotActions,
+    slot: SlotContent,
     modifier: Modifier,
 ) {
     Box(modifier.height(trackHeight).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         blocks.forEachIndexed { i, b ->
             val key = SlotKey(week, day, i)
             val laneHeight = trackHeight / b.lanes
-            Slot(
-                b, people,
-                isSelected = selected == key,
-                onClick = { onSelect(key) },
-                actions = actions,
-                modifier = Modifier.offset(y = laneHeight * b.lane).span(b.startMin, b.endMin).height(laneHeight),
-            )
+            slot(b, selected == key, { onSelect(key) }, Modifier.offset(y = laneHeight * b.lane).span(b.startMin, b.endMin).height(laneHeight))
         }
         if (nowMin != null) {
             Box(Modifier.span(nowMin, nowMin).width(2.dp).fillMaxHeight().background(MaterialTheme.colorScheme.error))
@@ -365,64 +360,85 @@ private fun DayTrack(
 @Composable
 private fun Slot(b: ShiftBlock, people: People, isSelected: Boolean, onClick: () -> Unit, actions: SlotActions, modifier: Modifier) {
     val ids = b.period.responderIds
-    val mine = people.accountId in ids
-    val color = people.color(ids.first())
+    ShiftSlot(
+        color = people.color(ids.first()),
+        label = initials(people.name(ids.first())) + if (ids.size > 1) "+" else "",
+        block = b,
+        outlined = people.accountId in ids,
+        isSelected = isSelected,
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        ids.forEach { id ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ColorDot(people.color(id))
+                Text(
+                    people.name(id) + if (id == people.accountId) " (you)" else "",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+        PopupDetail(hoursLabel(b) + if (b.period.type != "base") " · ${b.period.type}" else "")
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val linkColor = MaterialTheme.colorScheme.inversePrimary
+            if (b.period.type == "override") {
+                TextButton(onClick = actions.onManage) { Text("Manage", color = linkColor) }
+            } else if (people.accountId !in ids) {
+                TextButton(onClick = { actions.onTake(b.period) }) { Text("I'll take it", color = linkColor) }
+            }
+            TextButton(onClick = { actions.onOverride(b.period) }) { Text("Override…", color = linkColor) }
+        }
+    }
+}
+
+@Composable
+fun ShiftSlot(
+    color: Color,
+    label: String,
+    block: ShiftBlock,
+    outlined: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    popup: @Composable ColumnScope.() -> Unit,
+) {
     Box(
         modifier
             .background(color)
-            .then(if (b.period.type == "override") Modifier.drawBehind { stripes() } else Modifier)
+            .then(if (block.period.type == "override") Modifier.drawBehind { stripes() } else Modifier)
             .then(if (isSelected) Modifier.background(Color.White.copy(alpha = 0.2f)) else Modifier)
-            .then(if (mine) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)) else Modifier)
+            .then(if (outlined) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface)) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            initials(people.name(ids.first())) + if (ids.size > 1) "+" else "",
+            label,
             color = if (color.luminance() > 0.5f) Color.Black else Color.White,
-            fontSize = if (b.lanes > 1) 10.sp else 11.sp,
+            fontSize = if (block.lanes > 1) 10.sp else 11.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.3.sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
         )
-        if (isSelected) SlotPopup(b, people, actions, onDismiss = onClick)
+        if (isSelected) SlotPopup(onDismiss = onClick, content = popup)
     }
 }
 
 @Composable
-private fun SlotPopup(b: ShiftBlock, people: People, actions: SlotActions, onDismiss: () -> Unit) {
+fun PopupDetail(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f))
+}
+
+@Composable
+private fun SlotPopup(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val density = LocalDensity.current
     val provider = remember(density) { with(density) { BelowOrAbove(gap = 6.dp.roundToPx(), margin = 8.dp.roundToPx()) } }
     Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), shadowElevation = 6.dp) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                b.period.responderIds.forEach { id ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(people.color(id))
-                        Text(
-                            people.name(id) + if (id == people.accountId) " (you)" else "",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
-                    }
-                }
-                Text(
-                    hoursLabel(b) + if (b.period.type != "base") " · ${b.period.type}" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
-                )
-                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val linkColor = MaterialTheme.colorScheme.inversePrimary
-                    if (b.period.type == "override") {
-                        TextButton(onClick = actions.onManage) { Text("Manage", color = linkColor) }
-                    } else if (people.accountId !in b.period.responderIds) {
-                        TextButton(onClick = { actions.onTake(b.period) }) { Text("I'll take it", color = linkColor) }
-                    }
-                    TextButton(onClick = { actions.onOverride(b.period) }) { Text("Override…", color = linkColor) }
-                }
-            }
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
         }
     }
 }

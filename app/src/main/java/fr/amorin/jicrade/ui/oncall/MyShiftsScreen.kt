@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,7 +30,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +47,7 @@ import fr.amorin.jicrade.ui.common.EmptyState
 import fr.amorin.jicrade.ui.common.durationText
 import fr.amorin.jicrade.ui.common.horizonText
 import fr.amorin.jicrade.ui.theme.personColors
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -50,6 +57,7 @@ fun MyShiftsScreen(onBack: () -> Unit, vm: MyShiftsViewModel = hiltViewModel()) 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
     val monthTitle = remember { DateTimeFormatter.ofPattern("MMMM yyyy") }
+    var calendar by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -66,6 +74,12 @@ fun MyShiftsScreen(onBack: () -> Unit, vm: MyShiftsViewModel = hiltViewModel()) 
                         )
                     }
                 },
+                actions = {
+                    IconButton(onClick = { calendar = !calendar }) {
+                        if (calendar) Icon(Icons.AutoMirrored.Filled.ViewList, contentDescription = "List view")
+                        else Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar view")
+                    }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -74,6 +88,7 @@ fun MyShiftsScreen(onBack: () -> Unit, vm: MyShiftsViewModel = hiltViewModel()) 
             val groups = state.groups
             when {
                 state.shifts == null -> EmptyState("Loading your shifts…")
+                calendar -> MyCalendar(state)
                 groups.isEmpty() -> EmptyState("No on-call shift in the ${horizonText(state.horizonMonths)}", "Pull down to refresh")
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                     groups.forEach { g ->
@@ -118,6 +133,47 @@ private fun ShiftItem(p: OnCallPeriodEntity, state: MyShiftsState) {
         Column(horizontalAlignment = Alignment.End) {
             if (current) Text("now", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Text(durationText(p.start, p.end), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MyCalendar(state: MyShiftsState) {
+    val zone = state.zone
+    val weeks = remember(state.shifts, state.horizonMonths, zone) { calendarWeeks(state.shifts.orEmpty(), System.currentTimeMillis(), state.horizonMonths, zone) }
+    val today = remember(zone) { LocalDate.now(zone) }
+    val nowMin = remember(zone) { minuteOfDay(System.currentTimeMillis(), zone) }
+    var selected by remember { mutableStateOf<SlotKey?>(null) }
+    val onSelect: (SlotKey) -> Unit = remember { { key -> selected = if (selected == key) null else key } }
+    val slot: SlotContent = remember(state.colors, state.scheduleNames, zone) {
+        { b, isSelected, onClick, modifier ->
+            val name = state.scheduleNames[b.period.scheduleId] ?: b.period.scheduleId
+            ShiftSlot(personColors[state.colors[b.period.scheduleId] ?: 0], initials(name), b, false, isSelected, onClick, modifier) {
+                Text(name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                PopupDetail(shiftLabel(b.period.start, b.period.end, zone) + if (b.period.type != "base") " · ${b.period.type}" else "")
+            }
+        }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) selected = null }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(weeks, key = { it.first.toString() }) { (week, blocks) ->
+            WeekCard(
+                week = week,
+                blocks = blocks,
+                loading = false,
+                isThisWeek = week == weeks.first().first,
+                today = today,
+                nowMin = nowMin,
+                selected = selected?.takeIf { it.week == week },
+                onSelect = onSelect,
+                slot = slot,
+            )
         }
     }
 }

@@ -1,7 +1,9 @@
 package fr.amorin.jicrade.ui.oncall
 
 import fr.amorin.jicrade.data.local.OnCallPeriodEntity
+import fr.amorin.jicrade.data.repo.horizonEnd
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -13,6 +15,14 @@ fun groupByMonth(shifts: List<OnCallPeriodEntity>, zone: ZoneId): List<MonthGrou
     shifts.sortedBy { it.start }
         .groupBy { YearMonth.from(Instant.ofEpochMilli(it.start).atZone(zone)) }
         .map { (month, list) -> MonthGroup(month, list, list.sumOf { it.end - it.start }) }
+
+fun calendarWeeks(shifts: List<OnCallPeriodEntity>, now: Long, horizonMonths: Int, zone: ZoneId): List<Pair<LocalDate, List<ShiftBlock>>> {
+    val last = weekStartOf(horizonEnd(now, horizonMonths, zone) - 1, zone)
+    return generateSequence(weekStartOf(now, zone)) { it.plusWeeks(1) }
+        .takeWhile { !it.isAfter(last) }
+        .map { it to layoutWeek(shifts, it, zone) }
+        .toList()
+}
 
 fun shiftLabel(start: Long, end: Long, zone: ZoneId): String {
     val s = Instant.ofEpochMilli(start).atZone(zone)
